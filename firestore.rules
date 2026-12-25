@@ -1,0 +1,273 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidOptionalString(data, field, maxLen) {
+      return !(field in data) || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isValidUserProfile(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.visibility == 'PUBLIC' &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 60 &&
+             data.handle is string && data.handle.size() >= 1 && data.handle.size() <= 36 &&
+             isValidOptionalString(data, 'bio', 220) &&
+             isValidOptionalString(data, 'photoUrl', 500) &&
+             data.postsCount is int && data.postsCount >= 0 &&
+             data.followersCount is int && data.followersCount >= 0 &&
+             data.followingCount is int && data.followingCount >= 0 &&
+             data.createdAt is timestamp &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidPost(data) {
+      return data.authorId is string && data.authorId.size() >= 1 && data.authorId.size() <= 128 &&
+             data.visibility == 'PUBLIC' &&
+             data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 60 &&
+             data.authorHandle is string && data.authorHandle.size() >= 1 && data.authorHandle.size() <= 36 &&
+             isValidOptionalString(data, 'authorPhotoUrl', 500) &&
+             data.mediaType in ['PHOTO', 'VIDEO', 'BACKDROP'] &&
+             isValidOptionalString(data, 'mediaDataBase64', 300000) &&
+             isValidOptionalString(data, 'localVideoPath', 300) &&
+             isValidOptionalString(data, 'backdropId', 40) &&
+             data.videoDurationMs is int && data.videoDurationMs >= 0 && data.videoDurationMs <= 600000 &&
+             data.poemText is string && data.poemText.size() >= 1 && data.poemText.size() <= 600 &&
+             isValidOptionalString(data, 'poemCredit', 100) &&
+             isValidOptionalString(data, 'caption', 300) &&
+             data.language in ['HI', 'BN', 'BOTH'] &&
+             data.contentKind in ['SHAYARI', 'LYRIC'] &&
+             data.fontKey in ['KALAM', 'NOTO_SERIF_HI', 'ROZHA_ONE', 'NOTO_SERIF_BN', 'GALADA', 'HIND_SILIGURI'] &&
+             data.animationKey in ['FADE_LINES', 'TYPEWRITER', 'FLOAT_GLOW', 'WAVE_RISE', 'CINEMATIC_ZOOM'] &&
+             data.textColorKey in ['IVORY', 'GOLD', 'ROSE', 'TEAL', 'LAVENDER'] &&
+             data.overlayStyleKey in ['GLOW', 'GLASS', 'BORDER', 'CINEMA'] &&
+             data.textAlignKey in ['CENTER', 'START', 'END'] &&
+             data.textPositionKey in ['TOP', 'CENTER', 'BOTTOM'] &&
+             isValidOptionalString(data, 'moodTag', 40) &&
+             data.likesCount is int && data.likesCount >= 0 &&
+             data.commentsCount is int && data.commentsCount >= 0 &&
+             data.createdAt is timestamp &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidLikedPost(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.postId is string && data.postId.size() >= 1 && data.postId.size() <= 128 &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidComment(data) {
+      return data.postId is string && data.postId.size() >= 1 && data.postId.size() <= 128 &&
+             data.visibility == 'PUBLIC' &&
+             data.authorId is string && data.authorId.size() >= 1 && data.authorId.size() <= 128 &&
+             data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 60 &&
+             data.authorHandle is string && data.authorHandle.size() >= 1 && data.authorHandle.size() <= 36 &&
+             isValidOptionalString(data, 'authorPhotoUrl', 500) &&
+             data.text is string && data.text.size() >= 1 && data.text.size() <= 400 &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidFollow(data) {
+      return data.followerId is string && data.followerId.size() >= 1 && data.followerId.size() <= 128 &&
+             data.targetUserId is string && data.targetUserId.size() >= 1 && data.targetUserId.size() <= 128 &&
+             data.followerId != data.targetUserId &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    // Public creator profiles (zero PII stored here)
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) &&
+                    (existing().visibility == 'PUBLIC' || isOwner(userId));
+      allow list: if isSignedIn() &&
+                     (resource.data.visibility == 'PUBLIC' || resource.data.userId == request.auth.uid);
+
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       isOwner(userId) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().createdAt <= request.time &&
+                       incoming().postsCount == 0 &&
+                       incoming().followersCount == 0 &&
+                       incoming().followingCount == 0 &&
+                       incoming().keys().hasAll([
+                         'userId', 'visibility', 'displayName', 'handle',
+                         'postsCount', 'followersCount', 'followingCount',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'visibility', 'displayName', 'handle', 'bio', 'photoUrl',
+                         'postsCount', 'followersCount', 'followingCount',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidUserProfile(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(userId) &&
+                       isValidUserProfile(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().visibility == existing().visibility && (
+                         // Action 1: Owner updates own profile details or posts/following counters
+                         (isOwner(userId) &&
+                          incoming().diff(existing()).affectedKeys().hasOnly([
+                            'displayName', 'handle', 'bio', 'photoUrl',
+                            'postsCount', 'followingCount', 'updatedAt'
+                          ])) ||
+                         // Action 2: Atomic follow/unfollow followersCount delta backed by /follows/{uid}_{target}
+                         (incoming().diff(existing()).affectedKeys().hasOnly(['followersCount', 'updatedAt']) &&
+                          request.auth.uid != userId && (
+                            (!exists(/databases/$(database)/documents/follows/$(request.auth.uid + '_' + userId)) &&
+                             existsAfter(/databases/$(database)/documents/follows/$(request.auth.uid + '_' + userId)) &&
+                             incoming().followersCount == existing().followersCount + 1) ||
+                            (exists(/databases/$(database)/documents/follows/$(request.auth.uid + '_' + userId)) &&
+                             !existsAfter(/databases/$(database)/documents/follows/$(request.auth.uid + '_' + userId)) &&
+                             incoming().followersCount == existing().followersCount - 1)
+                          ))
+                       );
+
+      allow delete: if isOwner(userId) && isValidId(userId);
+
+      // User-scoped liked posts markers (O(1) read + atomic likesCount verification)
+      match /likedPosts/{postId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(postId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+                         isValidId(userId) &&
+                         isValidId(postId) &&
+                         incoming().userId == userId &&
+                         incoming().postId == postId &&
+                         incoming().keys().hasAll(['userId', 'postId', 'createdAt']) &&
+                         incoming().keys().hasOnly(['userId', 'postId', 'createdAt']) &&
+                         isValidLikedPost(incoming()) &&
+                         exists(/databases/$(database)/documents/posts/$(postId));
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(postId);
+      }
+    }
+
+    // Social feed posts
+    match /posts/{postId} {
+      allow get: if isSignedIn() && isValidId(postId) &&
+                    (existing().visibility == 'PUBLIC' || existing().authorId == request.auth.uid);
+      allow list: if isSignedIn() &&
+                     (resource.data.visibility == 'PUBLIC' || resource.data.authorId == request.auth.uid);
+
+      allow create: if isSignedIn() &&
+                       isValidId(postId) &&
+                       incoming().authorId == request.auth.uid &&
+                       incoming().createdAt <= request.time &&
+                       incoming().likesCount == 0 &&
+                       incoming().commentsCount == 0 &&
+                       incoming().keys().hasAll([
+                         'authorId', 'visibility', 'authorName', 'authorHandle',
+                         'mediaType', 'videoDurationMs', 'poemText', 'language',
+                         'contentKind', 'fontKey', 'animationKey', 'textColorKey',
+                         'overlayStyleKey', 'textAlignKey', 'textPositionKey',
+                         'likesCount', 'commentsCount', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'authorId', 'visibility', 'authorName', 'authorHandle', 'authorPhotoUrl',
+                         'mediaType', 'mediaDataBase64', 'localVideoPath', 'backdropId',
+                         'videoDurationMs', 'poemText', 'poemCredit', 'caption', 'language',
+                         'contentKind', 'fontKey', 'animationKey', 'textColorKey',
+                         'overlayStyleKey', 'textAlignKey', 'textPositionKey', 'moodTag',
+                         'likesCount', 'commentsCount', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidPost(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(postId) &&
+                       isValidPost(incoming()) &&
+                       incoming().authorId == existing().authorId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().visibility == existing().visibility && (
+                         // Action 1: Author edits poetry/style metadata
+                         (existing().authorId == request.auth.uid &&
+                          incoming().diff(existing()).affectedKeys().hasOnly([
+                            'poemText', 'poemCredit', 'caption', 'fontKey',
+                            'animationKey', 'textColorKey', 'overlayStyleKey',
+                            'textAlignKey', 'textPositionKey', 'moodTag', 'updatedAt'
+                          ])) ||
+                         // Action 2: Atomic like/unlike counter backed by /users/{uid}/likedPosts/{postId}
+                         (incoming().diff(existing()).affectedKeys().hasOnly(['likesCount', 'updatedAt']) && (
+                           (!exists(/databases/$(database)/documents/users/$(request.auth.uid)/likedPosts/$(postId)) &&
+                            existsAfter(/databases/$(database)/documents/users/$(request.auth.uid)/likedPosts/$(postId)) &&
+                            incoming().likesCount == existing().likesCount + 1) ||
+                           (exists(/databases/$(database)/documents/users/$(request.auth.uid)/likedPosts/$(postId)) &&
+                            !existsAfter(/databases/$(database)/documents/users/$(request.auth.uid)/likedPosts/$(postId)) &&
+                            incoming().likesCount == existing().likesCount - 1)
+                         )) ||
+                         // Action 3: Comment counter delta (+1 / -1)
+                         (incoming().diff(existing()).affectedKeys().hasOnly(['commentsCount', 'updatedAt']) && (
+                           incoming().commentsCount == existing().commentsCount + 1 ||
+                           (incoming().commentsCount == existing().commentsCount - 1 && incoming().commentsCount >= 0)
+                         ))
+                       );
+
+      allow delete: if isSignedIn() && isValidId(postId) && existing().authorId == request.auth.uid;
+
+      // Comments subcollection
+      match /comments/{commentId} {
+        allow get: if isSignedIn() && isValidId(postId) && isValidId(commentId);
+        allow list: if isSignedIn() && resource.data.visibility == 'PUBLIC';
+        allow create: if isSignedIn() &&
+                         isValidId(postId) &&
+                         isValidId(commentId) &&
+                         incoming().authorId == request.auth.uid &&
+                         incoming().postId == postId &&
+                         incoming().visibility == 'PUBLIC' &&
+                         incoming().keys().hasAll([
+                           'postId', 'visibility', 'authorId', 'authorName',
+                           'authorHandle', 'text', 'createdAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'postId', 'visibility', 'authorId', 'authorName',
+                           'authorHandle', 'authorPhotoUrl', 'text', 'createdAt'
+                         ]) &&
+                         isValidComment(incoming()) &&
+                         exists(/databases/$(database)/documents/posts/$(postId));
+        allow delete: if isSignedIn() &&
+                         isValidId(postId) &&
+                         isValidId(commentId) &&
+                         existing().authorId == request.auth.uid;
+      }
+    }
+
+    // Directed follows ({followerId}_{targetUserId})
+    match /follows/{followId} {
+      allow get: if isSignedIn() && isValidId(followId) && existing().followerId == request.auth.uid;
+      allow list: if isSignedIn() && resource.data.followerId == request.auth.uid;
+      allow create: if isSignedIn() &&
+                       isValidId(followId) &&
+                       incoming().followerId == request.auth.uid &&
+                       followId == incoming().followerId + '_' + incoming().targetUserId &&
+                       incoming().keys().hasAll(['followerId', 'targetUserId', 'createdAt']) &&
+                       incoming().keys().hasOnly(['followerId', 'targetUserId', 'createdAt']) &&
+                       isValidFollow(incoming()) &&
+                       exists(/databases/$(database)/documents/users/$(incoming().targetUserId));
+      allow delete: if isSignedIn() && isValidId(followId) && existing().followerId == request.auth.uid;
+    }
+  }
+}

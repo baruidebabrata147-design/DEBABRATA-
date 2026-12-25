@@ -1,0 +1,10 @@
+<resources>
+    <string name="app_name">Mehfil</string>
+    <string name="auth_tagline">हर तस्वीर में एक नज़्म • প্রতি ছবিতে একটি গান</string>
+    <string name="auth_subtitle">फोटो और वीडियो पर हिंदी और बंगाली शायरी व गाने की लाइनें सुंदर फॉन्ट और एनिमेशन के साथ सजाएँ।</string>
+    <string name="auth_sign_in_google">Google से साइन इन करें</string>
+    <string name="nav_feed">महफ़िल</string>
+    <string name="nav_explore">खोजें</string>
+    <string name="nav_create">रचें</string>
+    <string name="nav_profile">प्रोफ़ाइल</string>
+</resources>

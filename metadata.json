@@ -1,0 +1,6 @@
+{
+  "name": "Mehfil",
+  "description": "A social media app for sharing photos and videos overlaid with animated Hindi and Bengali shayari and song lyrics, plus likes, comments, and follows.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

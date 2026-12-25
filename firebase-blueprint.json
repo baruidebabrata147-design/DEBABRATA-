@@ -1,0 +1,117 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Public creator profile for Mehfil (no email/phone PII).",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the user." },
+        "visibility": { "type": "string", "enum": ["PUBLIC"], "description": "Visibility scope matching rule filters." },
+        "displayName": { "type": "string", "description": "Creator display name (1..60 chars)." },
+        "handle": { "type": "string", "description": "Unique-style creator handle without spaces (1..36 chars)." },
+        "bio": { "type": "string", "description": "Optional short poetic bio (0..220 chars)." },
+        "photoUrl": { "type": "string", "description": "Optional profile avatar URL (0..500 chars)." },
+        "postsCount": { "type": "integer", "description": "Total authored posts count (>= 0)." },
+        "followersCount": { "type": "integer", "description": "Total followers count (>= 0)." },
+        "followingCount": { "type": "integer", "description": "Total following count (>= 0)." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set on creation." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp set on updates." }
+      },
+      "required": ["userId", "visibility", "displayName", "handle", "postsCount", "followersCount", "followingCount", "createdAt", "updatedAt"]
+    },
+    "Post": {
+      "title": "Post",
+      "description": "Social post containing a photo, video poster/local video reference, or poetic backdrop overlaid with animated Hindi or Bengali shayari or song lyrics.",
+      "type": "object",
+      "properties": {
+        "authorId": { "type": "string", "description": "UID of post author." },
+        "visibility": { "type": "string", "enum": ["PUBLIC"], "description": "Public feed visibility marker." },
+        "authorName": { "type": "string", "description": "Cached author display name." },
+        "authorHandle": { "type": "string", "description": "Cached author handle." },
+        "authorPhotoUrl": { "type": "string", "description": "Optional cached author photo URL." },
+        "mediaType": { "type": "string", "enum": ["PHOTO", "VIDEO", "BACKDROP"] },
+        "mediaDataBase64": { "type": "string", "description": "Optional compressed JPEG Base64 image or video poster thumbnail (<= 300000 chars)." },
+        "localVideoPath": { "type": "string", "description": "Optional local copied video path for uploader playback." },
+        "backdropId": { "type": "string", "description": "Curated backdrop preset ID." },
+        "videoDurationMs": { "type": "integer", "description": "Duration in milliseconds for video posts (0..600000)." },
+        "poemText": { "type": "string", "description": "Hindi or Bengali shayari or song lyrics text (1..600 chars)." },
+        "poemCredit": { "type": "string", "description": "Optional poet or song credit (<= 100 chars)." },
+        "caption": { "type": "string", "description": "Optional caption below the post (<= 300 chars)." },
+        "language": { "type": "string", "enum": ["HI", "BN", "BOTH"] },
+        "contentKind": { "type": "string", "enum": ["SHAYARI", "LYRIC"] },
+        "fontKey": { "type": "string", "enum": ["KALAM", "NOTO_SERIF_HI", "ROZHA_ONE", "NOTO_SERIF_BN", "GALADA", "HIND_SILIGURI"] },
+        "animationKey": { "type": "string", "enum": ["FADE_LINES", "TYPEWRITER", "FLOAT_GLOW", "WAVE_RISE", "CINEMATIC_ZOOM"] },
+        "textColorKey": { "type": "string", "enum": ["IVORY", "GOLD", "ROSE", "TEAL", "LAVENDER"] },
+        "overlayStyleKey": { "type": "string", "enum": ["GLOW", "GLASS", "BORDER", "CINEMA"] },
+        "textAlignKey": { "type": "string", "enum": ["CENTER", "START", "END"] },
+        "textPositionKey": { "type": "string", "enum": ["TOP", "CENTER", "BOTTOM"] },
+        "moodTag": { "type": "string", "description": "Optional mood category tag." },
+        "likesCount": { "type": "integer", "description": "Synchronized like count (>= 0)." },
+        "commentsCount": { "type": "integer", "description": "Synchronized comment count (>= 0)." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set on creation." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp updated on mutations." }
+      },
+      "required": ["authorId", "visibility", "authorName", "authorHandle", "mediaType", "videoDurationMs", "poemText", "language", "contentKind", "fontKey", "animationKey", "textColorKey", "overlayStyleKey", "textAlignKey", "textPositionKey", "likesCount", "commentsCount", "createdAt", "updatedAt"]
+    },
+    "LikedPost": {
+      "title": "LikedPost",
+      "description": "Per-user marker for a liked post enabling O(1) liked state and atomic likesCount updates.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "postId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "postId", "createdAt"]
+    },
+    "Comment": {
+      "title": "Comment",
+      "description": "Comment authored on a post.",
+      "type": "object",
+      "properties": {
+        "postId": { "type": "string" },
+        "visibility": { "type": "string", "enum": ["PUBLIC"] },
+        "authorId": { "type": "string" },
+        "authorName": { "type": "string" },
+        "authorHandle": { "type": "string" },
+        "authorPhotoUrl": { "type": "string" },
+        "text": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["postId", "visibility", "authorId", "authorName", "authorHandle", "text", "createdAt"]
+    },
+    "Follow": {
+      "title": "Follow",
+      "description": "Directed follow relationship with ID {followerId}_{targetUserId}.",
+      "type": "object",
+      "properties": {
+        "followerId": { "type": "string" },
+        "targetUserId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["followerId", "targetUserId", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Public creator profiles without PII."
+    },
+    "/users/{userId}/likedPosts/{postId}": {
+      "schema": { "$ref": "#/entities/LikedPost" },
+      "description": "Posts liked by the authenticated user."
+    },
+    "/posts/{postId}": {
+      "schema": { "$ref": "#/entities/Post" },
+      "description": "Social feed posts with photo/video/backdrop and animated Hindi/Bengali poetry overlay."
+    },
+    "/posts/{postId}/comments/{commentId}": {
+      "schema": { "$ref": "#/entities/Comment" },
+      "description": "Comments on a post."
+    },
+    "/follows/{followId}": {
+      "schema": { "$ref": "#/entities/Follow" },
+      "description": "Follower-to-creator relationship documents."
+    }
+  }
+}
